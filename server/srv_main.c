@@ -537,11 +537,20 @@ bool check_for_game_over(void)
       } players_iterate_end;
 
       if (found) {
-        notify_conn(game.est_connections, NULL, E_GAME_END, ftc_server,
-                    _("Game ended in conquest victory for %s."), player_name(victor));
-        log_normal(_("Game ended in conquest victory for %s."), player_name(victor));
-        victor->is_winner = TRUE;
-        return TRUE;
+        /* CivMarshmallow: a conquest victory does not end the game. The game
+         * always runs to 'endturn', so the score at the turn limit stays
+         * comparable across games (an early end would freeze the victor's
+         * score below what it reaches by the turn limit). Announced once. */
+        static bool civm_conquest_announced = FALSE;
+
+        if (!civm_conquest_announced) {
+          notify_conn(game.est_connections, NULL, E_REPORT, ftc_server,
+                      _("Conquest victory for %s; the game continues to the turn limit."),
+                      player_name(victor));
+          log_normal(_("Conquest victory for %s; the game continues to the turn limit."),
+                     player_name(victor));
+          civm_conquest_announced = TRUE;
+        }
       }
     }
   }
