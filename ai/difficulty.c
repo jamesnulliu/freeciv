@@ -124,9 +124,16 @@ static bv_handicap handicap_of_skill_level(enum ai_level level)
 #endif /* FREECIV_DEBUG */
 
    case AI_LEVEL_CHEATING:
-   case AI_LEVEL_HARD:
      /* No actual handicaps */
      BV_SET(handicap, H_RATES);
+     break;
+   case AI_LEVEL_HARD:
+     /* CivMarshmallow real-bot build: Hard's play, but no sight through fog
+      * (H_FOG) and no knowledge of unexplored tiles (H_MAP), so the bot
+      * decides from what a human player of that nation could see. */
+     BV_SET(handicap, H_RATES);
+     BV_SET(handicap, H_FOG);
+     BV_SET(handicap, H_MAP);
      break;
   case AI_LEVEL_COUNT:
     fc_assert(level != AI_LEVEL_COUNT);
