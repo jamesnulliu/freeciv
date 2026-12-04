@@ -1104,6 +1104,53 @@ static void kill_dying_players(void)
 }
 
 /**********************************************************************//**
+  CivMarshmallow phasesaves (2026-11-21).  With CIVM_PHASE_SAVES=<dir> in the server's environment (relative to its
+  working directory, or absolute), two gzip saves per phase, kept out of the saves directory:
+    <dir>/phase_T<turn>_P<phase>_pre.sav.gz   in begin_phase, just before the phase's bots act (ai_start_phase):
+                                              unit activities done, move points restored -- the state a bot decides on
+    <dir>/phase_T<turn>_P<phase>_post.sav.gz  at the phase's sniff point (where the turn autosave is written): after
+                                              the bots moved and the queued orders ran
+  In phasemode PLAYER phase k is player k: the SFT capture of player k loads its _pre save (USER 2026-11-21: players
+  move one after another, like the bots), its labels are _pre -> _post.  Without the variable nothing changes.
+**************************************************************************/
+static void civm_phase_save(const char *tag)
+{
+  const char *civm_dir = getenv("CIVM_PHASE_SAVES");
+  char civm_path[1024], civm_cwd[512];
+  enum fz_method civm_ct;
+  int civm_cl;
+
+  if (civm_dir == NULL || civm_dir[0] == '\0') {
+    return;
+  }
+  if (!make_dir(civm_dir)) {
+    log_error("CIVM_PHASE_SAVES: cannot create %s", civm_dir);
+    return;
+  }
+  if (path_is_absolute(civm_dir)) {
+    fc_snprintf(civm_path, sizeof(civm_path), "%s/phase_T%04d_P%02d_%s",
+                civm_dir, game.info.turn, game.info.phase, tag);
+  } else if (getcwd(civm_cwd, sizeof(civm_cwd)) != NULL) {
+    fc_snprintf(civm_path, sizeof(civm_path), "%s/%s/phase_T%04d_P%02d_%s",
+                civm_cwd, civm_dir, game.info.turn, game.info.phase, tag);
+  } else {
+    log_error("CIVM_PHASE_SAVES: getcwd failed");
+    return;
+  }
+  civm_ct = game.server.save_compress_type;
+  civm_cl = game.server.save_compress_level;
+#ifdef FREECIV_HAVE_LIBZ
+  game.server.save_compress_type = FZ_ZLIB;
+  if (game.server.save_compress_level <= 0) {
+    game.server.save_compress_level = 6;
+  }
+#endif
+  save_game(civm_path, "Phase", FALSE);
+  game.server.save_compress_type = civm_ct;
+  game.server.save_compress_level = civm_cl;
+}
+
+/**********************************************************************//**
   Called at the start of each (new) phase to do AI activities.
 **************************************************************************/
 static void ai_start_phase(void)
@@ -1362,6 +1409,7 @@ static void begin_phase(bool is_new_phase)
       random_movements(pplayer);
     } phase_players_iterate_end;
 
+    civm_phase_save("pre");     /* CivMarshmallow phasesaves: the state the phase's bots decide on */
     log_debug("Aistartturn");
     ai_start_phase();
 
@@ -1375,6 +1423,22 @@ static void begin_phase(bool is_new_phase)
       execute_unit_orders(pplayer);
       flush_packets();
     } phase_players_iterate_end;
+
+    /* CivMarshmallow phasesaves (2026-11-26): _ready = the state a controlled (human) seat of this phase acts on,
+     * after the explore and goto orders above.  A game loaded from the _pre save skips them (begin_phase(FALSE) on
+     * load), so step forks (rl3-step-sbt1) load _ready, with its own RNG state, to see exactly what the seat saw. */
+    {
+      bool civm_human = FALSE;
+
+      phase_players_iterate(pplayer) {
+        if (is_human(pplayer)) {
+          civm_human = TRUE;
+        }
+      } phase_players_iterate_end;
+      if (civm_human) {
+        civm_phase_save("ready");
+      }
+    }
   } else {
     phase_players_iterate(pplayer) {
       if (is_ai(pplayer)) {
@@ -2193,6 +2257,12 @@ bool server_packet_input(struct connection *pconn, void *packet, int type)
   if (!pplayer->is_alive && type != PACKET_REPORT_REQ) {
     log_error("Got a packet of type %s(%d) from a dead player.",
               packet_name(type), type);
+    if (type == PACKET_PLAYER_PHASE_DONE) {
+      /* CivMarshmallow phasesaves: a player who died in its own phase (phasemode PLAYER, e.g. disbanding its last
+       * unit) cannot end that phase; check_for_full_turn_done() skips dead players, so let it end the phase now
+       * (2026-11-21: the server waited forever, policy-vs-policy match test) */
+      check_for_full_turn_done();
+    }
     return TRUE;
   }
   
@@ -2862,7 +2932,9 @@ static void srv_running(void)
   bool is_new_turn = game.info.is_new_game;
   bool skip_mapimg = !game.info.is_new_game; /* Do not overwrite start-of-turn image */
   bool need_send_pending_events = !game.info.is_new_game;
-  int save_counter = game.info.is_new_game ? 1 : 0;
+  /* CivMarshmallow phasesaves: a game loaded in the middle of a turn (phase > 0, e.g. a _pre save) writes the next
+   * turn's autosave too; counting only phase 0 it took that turn for the loaded one and skipped its autosave */
+  int save_counter = (game.info.is_new_game || game.info.phase > 0) ? 1 : 0;
 
   /* We may as well reset is_new_game now. */
   game.info.is_new_game = FALSE;
@@ -2962,6 +3034,8 @@ static void srv_running(void)
           skip_mapimg = FALSE;
         }
       }
+
+      civm_phase_save("post");    /* CivMarshmallow phasesaves: after the phase's bots and orders */
 
       log_debug("sniffingpackets");
       check_for_full_turn_done(); /* HACK: don't wait during AI phases */

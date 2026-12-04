@@ -4035,7 +4035,17 @@ static void sg_load_players(struct loaddata *loading)
   unit_ordering_apply();
 
   /* All vision is ready; this calls city_thaw_workers_queue(). */
-  map_calculate_borders();
+  if (getenv("CIVM_FAITHFUL_LOAD") != NULL && getenv("CIVM_FAITHFUL_LOAD")[0] != '\0') {
+    /* CivMarshmallow phasesaves (2026-11-26): a faithful resume of a mid-turn phase save (rl3-step-sbt1 forks).
+     * The save carries every tile's owner and border source (sg_load_map_owner); recomputing the borders here
+     * resolves contested tiles differently from the live game, which only recomputes them at turn end and claims
+     * incrementally in between (CARC test: two road tiles ours in the game, the neighbour's after a load).  Keep
+     * the saved borders and run only the worker / refresh queues this call would have run. */
+    city_thaw_workers_queue();
+    city_refresh_queue_processing();
+  } else {
+    map_calculate_borders();
+  }
 
   /* Make sure everything is consistent. */
   players_iterate(pplayer) {
@@ -6522,8 +6532,12 @@ static bool sg_load_player_unit(struct loaddata *loading,
 
       punit->has_orders = FALSE;
 
-      /* Never nullify goto_tile for a unit that is in active goto. */
-      if (punit->activity != ACTIVITY_GOTO) {
+      /* Never nullify goto_tile for a unit that is in active goto.
+       * CivMarshmallow phasesaves (2026-11-26): nor in a faithful resume (CIVM_FAITHFUL_LOAD): the live game keeps a
+       * unit's goto_tile after its orders end (an explorer stopped by an enemy, auto workers), the client shows it,
+       * and a load that drops it changes what the resumed seat sees. */
+      if (punit->activity != ACTIVITY_GOTO
+          && (getenv("CIVM_FAITHFUL_LOAD") == NULL || getenv("CIVM_FAITHFUL_LOAD")[0] == '\0')) {
         punit->goto_tile = NULL;
       }
 
