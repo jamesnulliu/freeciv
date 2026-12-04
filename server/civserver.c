@@ -379,8 +379,8 @@ int main(int argc, char *argv[])
   }
 #endif /* HAVE_FCDB */
 
-  /* disallow running as root -- too dangerous */
-  dont_run_as_root(argv[0], "freeciv_server");
+  /* CivMarshmallow: no root check. RunPod containers run everything as root.
+   * (CivMarshmallow engine_patches/build_realbot.sh applies this only with CIVM_ALLOW_ROOT=1.) */
 
   init_our_capability();
 
