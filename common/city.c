@@ -1952,8 +1952,11 @@ int city_change_production_penalty(const struct city *pcity,
     penalized_shields += pcity->caravan_shields;
   }
 
+  /* CivMarshmallow: no change-production penalty for anyone. Hard bots
+   * never paid it (no H_PRODCHGPEN, server/citytools.c), so human players
+   * keep every shield too and the rules are the same for both. */
   shield_stock_after_adjustment =
-    unpenalized_shields + penalized_shields / 2;
+    unpenalized_shields + penalized_shields;
 
   return shield_stock_after_adjustment;
 }
