@@ -463,6 +463,8 @@ static inline bool is_non_attack_unit_tile(const struct tile *ptile,
 struct unit *unit_occupies_tile(const struct tile *ptile,
                                 const struct player *pplayer);
 
+bool is_plr_zoc_srv_seen(const struct player *pplayer, const struct tile *ptile0,
+                         const struct civ_map *zmap);
 bool is_plr_zoc_srv(const struct player *unit_owner, const struct tile *ptile,
                     const struct civ_map *zmap);
 bool is_plr_zoc_client(const struct player *unit_owner, const struct tile *ptile,

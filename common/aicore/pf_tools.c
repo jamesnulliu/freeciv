@@ -109,7 +109,9 @@ static enum pf_action pf_get_action(const struct tile *ptile,
     }
   }
 
-  if (is_non_allied_unit_tile(ptile, param->owner)) {
+  if ((param->omniscience || TILE_KNOWN_SEEN == known)
+      /* CivMarshmallow real bot: units out of sight are unknown */
+      && is_non_allied_unit_tile(ptile, param->owner)) {
     if (PF_AA_DIPLOMAT & param->actions) {
       return PF_ACTION_DIPLOMAT;
     }

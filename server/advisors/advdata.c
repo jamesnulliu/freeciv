@@ -324,6 +324,12 @@ bool adv_data_phase_init(struct player *pplayer, bool is_new_phase)
     city_list_iterate(aplayer->cities, acity) {
       Continent_id continent = tile_continent(acity->tile);
 
+      if (has_handicap(pplayer, H_FOG)
+          && map_get_player_city(acity->tile, pplayer) == NULL) {
+        /* CivMarshmallow real bot: only cities on our own map count. */
+        continue;
+      }
+
       if (continent >= 0) {
         adv->continents[continent].threat = TRUE;
       }
@@ -331,6 +337,12 @@ bool adv_data_phase_init(struct player *pplayer, bool is_new_phase)
 
     unit_list_iterate(aplayer->units, punit) {
       const struct unit_class *pclass = unit_class_get(punit);
+
+      if (has_handicap(pplayer, H_FOG)
+          && !can_player_see_unit(pplayer, punit)) {
+        /* CivMarshmallow real bot: only units in sight count. */
+        continue;
+      }
 
       if (unit_type_get(punit)->adv.igwall) {
         adv->threats.igwall = TRUE;

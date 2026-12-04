@@ -1451,6 +1451,76 @@ bool is_plr_zoc_srv(const struct player *pplayer, const struct tile *ptile0,
 }
 
 /**********************************************************************//**
+  CivMarshmallow real bot: is_plr_zoc_srv() as pplayer sees it. Tiles out
+  of pplayer's sight add no zone of control (the units there are unknown).
+  Used by path finding without omniscience (bots with H_MAP, server-side
+  paths of human players); moves themselves are still checked with
+  is_plr_zoc_srv() on the real map.
+**************************************************************************/
+bool is_plr_zoc_srv_seen(const struct player *pplayer, const struct tile *ptile0,
+                    const struct civ_map *zmap)
+{
+  struct extra_type_list *zoccers = extra_type_list_of_zoccers();
+
+  square_iterate(zmap, ptile0, 1, ptile) {
+    struct terrain *pterrain;
+    struct city *pcity;
+
+    pterrain = tile_terrain(ptile);
+    if (terrain_has_flag(pterrain, TER_NO_ZOC)) {
+      continue;
+    }
+
+    if (tile_get_known(ptile, pplayer) != TILE_KNOWN_SEEN) {
+      /* Out of sight: no units known there. */
+      continue;
+    }
+
+    pcity = tile_non_allied_city(ptile, pplayer);
+    if (pcity != NULL) {
+      if (unit_list_size(ptile->units) > 0) {
+        /* Occupied enemy city, it doesn't matter if units inside have
+         * UTYF_NOZOC or not. */
+        return FALSE;
+      }
+    } else {
+      if (!pplayers_allied(extra_owner(ptile), pplayer)) {
+        extra_type_list_iterate(zoccers, pextra) {
+          if (tile_has_extra(ptile, pextra)) {
+            return FALSE;
+          }
+        } extra_type_list_iterate_end;
+      }
+
+      unit_list_iterate(ptile->units, punit) {
+        if (!pplayers_allied(unit_owner(punit), pplayer)
+            && !unit_has_type_flag(punit, UTYF_NOZOC)
+            && !unit_transported_server(punit)) {
+          bool hidden = FALSE;
+
+          /* We do NOT check the possibility that player is allied with an extra owner,
+           * and should thus see inside the extra.
+           * This is to avoid the situation where having an alliance with third player
+           * suddenly causes ZoC from a unit that would not cause it without the alliance. */
+          extra_type_list_iterate(unit_class_get(punit)->cache.hiding_extras, pextra) {
+            if (tile_has_extra(ptile, pextra)) {
+              hidden = TRUE;
+              break;
+            }
+          } extra_type_list_iterate_end;
+
+          if (!hidden) {
+            return FALSE;
+          }
+        }
+      } unit_list_iterate_end;
+    }
+  } square_iterate_end;
+
+  return TRUE;
+}
+
+/**********************************************************************//**
   Is this square controlled by the pplayer? Function to be used on
   client side only.
 

@@ -25,6 +25,7 @@
 #include "timing.h"
 
 /* common */
+#include "actions.h"
 #include "city.h"
 #include "game.h"
 #include "government.h"
@@ -314,7 +315,12 @@ static struct cityresult *cityresult_fill(struct ai_type *ait,
 
     if (reserved < 0
         || (handicap && !map_is_known(ptile, pplayer))
-        || tile_worked(ptile) != NULL) {
+        || (tile_worked(ptile) != NULL
+            /* real bot (H_FOG): a tile worked by a city we cannot see
+             * looks free */
+            && (!has_handicap(pplayer, H_FOG)
+                || city_owner(tile_worked(ptile)) == pplayer
+                || map_is_known_and_seen(ptile, pplayer, V_MAIN)))) {
       /* Tile is reserved or we can't see it */
       ptdc = tile_data_cache_new();
       ptdc->shield = 0;
@@ -710,6 +716,57 @@ static void print_cityresult(struct player *pplayer,
   ensures that we do not build cities too close to each other. Returns NULL
   if no place was found.
 *****************************************************************************/
+/*************************************************************************//**
+  CivMarshmallow real bot (H_FOG): can punit found a city at ptile, judged
+  from what pplayer knows? city_can_be_built_here() reads the real map, so
+  a bot would never pick a site next to a city hidden in fog, which a human
+  player of that nation cannot know. Here citymindist counts only the
+  cities on pplayer's own map (its cities and the vision sites it keeps),
+  and terrain and border owner are taken from pplayer's map as well.
+*****************************************************************************/
+static bool realbot_site_ok(const struct civ_map *nmap,
+                            const struct player *pplayer,
+                            const struct unit *punit,
+                            const struct tile *ptile)
+{
+  const struct player_tile *plrtile = map_get_player_tile(ptile, pplayer);
+  const struct player *towner = plrtile->owner;
+
+  if (plrtile->terrain == NULL
+      || terrain_has_flag(plrtile->terrain, TER_NO_CITIES)) {
+    return FALSE;
+  }
+
+  square_iterate(nmap, ptile, game.info.citymindist - 1, ptile1) {
+    const struct city *pcity1 = tile_city(ptile1);
+
+    if (map_get_player_city(ptile1, pplayer) != NULL
+        || (pcity1 != NULL && city_owner(pcity1) == pplayer)) {
+      return FALSE;
+    }
+  } square_iterate_end;
+
+  action_by_result_iterate(paction, ACTRES_FOUND_CITY) {
+    if (!utype_can_do_action(unit_type_get(punit), action_id(paction))) {
+      continue;
+    }
+    if (!can_unit_exist_at_tile(nmap, punit, ptile)
+        && !utype_can_do_act_when_ustate(unit_type_get(punit), paction->id,
+                                         USP_LIVABLE_TILE, FALSE)) {
+      continue;
+    }
+    if (towner != NULL && towner != unit_owner(punit)
+        && !can_utype_do_act_if_tgt_diplrel(unit_type_get(punit),
+                                            paction->id,
+                                            DRO_FOREIGN, TRUE)) {
+      continue;
+    }
+    return TRUE;
+  } action_by_result_iterate_end;
+
+  return FALSE;
+}
+
 struct cityresult *city_desirability(struct ai_type *ait, struct player *pplayer,
                                      struct unit *punit, struct tile *ptile)
 {
@@ -720,7 +777,9 @@ struct cityresult *city_desirability(struct ai_type *ait, struct player *pplayer
   fc_assert_ret_val(punit, NULL);
   fc_assert_ret_val(pplayer, NULL);
 
-  if (!city_can_be_built_here(nmap, ptile, punit, FALSE)
+  if ((has_handicap(pplayer, H_FOG)
+       ? !realbot_site_ok(nmap, pplayer, punit, ptile)
+       : !city_can_be_built_here(nmap, ptile, punit, FALSE))
       || (has_handicap(pplayer, H_MAP)
           && !map_is_known(ptile, pplayer))) {
     return NULL;

@@ -129,11 +129,22 @@ static bv_handicap handicap_of_skill_level(enum ai_level level)
      break;
    case AI_LEVEL_HARD:
      /* CivMarshmallow real-bot build: Hard's play, but no sight through fog
-      * (H_FOG) and no knowledge of unexplored tiles (H_MAP), so the bot
-      * decides from what a human player of that nation could see. */
+      * (H_FOG), no knowledge of unexplored tiles (H_MAP) and no targets in
+      * unseen or unexplored territory (H_TARGETS), so the bot decides from
+      * what a human player of that nation could see. Patch v2 (2026-11-20)
+      * closes the places where Hard still read the real map under these
+      * handicaps: city sites (citymindist, borders, worked tiles), city
+      * danger, attack targets, advisor threats and path finding (zones of
+      * control and units on tiles out of sight), see daisettler.c,
+      * daimilitary.c, daiunit.c, advdata.c, unit.c, path_finding.c and
+      * pf_tools.c ("CivMarshmallow real bot"). Anarchy and the
+      * change-production penalty are off for every player (civm41 No_Anarchy
+      * effect, noprodpenalty.patch), so H_REVOLUTION / H_PRODCHGPEN do not
+      * matter. */
      BV_SET(handicap, H_RATES);
      BV_SET(handicap, H_FOG);
      BV_SET(handicap, H_MAP);
+     BV_SET(handicap, H_TARGETS);
      break;
   case AI_LEVEL_COUNT:
     fc_assert(level != AI_LEVEL_COUNT);

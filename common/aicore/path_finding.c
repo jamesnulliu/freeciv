@@ -25,11 +25,23 @@
 #include "game.h"
 #include "map.h"
 #include "movement.h"
+#include "unit.h"
 
 /* common/aicore */
 #include "pf_tools.h"
 
 #include "path_finding.h"
+
+/* CivMarshmallow real bot: a search without omniscience sees no units out
+ * of sight, so their zones of control are unknown to it. */
+static inline bool pf_zoc(const struct pf_parameter *params,
+                          const struct tile *ptile)
+{
+  if (!params->omniscience && params->get_zoc == is_plr_zoc_srv) {
+    return is_plr_zoc_srv_seen(params->owner, ptile, params->map);
+  }
+  return params->get_zoc(params->owner, ptile, params->map);
+}
 
 /* For explanations on how to use this module, see "path_finding.h". */
 
@@ -362,7 +374,7 @@ static inline bool pf_normal_node_init(struct pf_normal_map *pfnm,
     if (NULL != params->get_zoc
         && NULL == tile_city(ptile)
         && !terrain_has_flag(tile_terrain(ptile), TER_NO_ZOC)
-        && !params->get_zoc(params->owner, ptile, params->map)) {
+        && !pf_zoc(params, ptile)) {
       node->zoc_number = (0 < unit_list_size(ptile->units)
                           ? ZOC_ALLIED : ZOC_NO);
 #ifdef ZERO_VARIABLES_FOR_SEARCHING
@@ -1113,7 +1125,7 @@ static inline bool pf_danger_node_init(struct pf_danger_map *pfdm,
     if (NULL != params->get_zoc
         && NULL == tile_city(ptile)
         && !terrain_has_flag(tile_terrain(ptile), TER_NO_ZOC)
-        && !params->get_zoc(params->owner, ptile, params->map)) {
+        && !pf_zoc(params, ptile)) {
       node->zoc_number = (0 < unit_list_size(ptile->units)
                           ? ZOC_ALLIED : ZOC_NO);
 #ifdef ZERO_VARIABLES_FOR_SEARCHING
@@ -2166,7 +2178,7 @@ static inline bool pf_fuel_node_init(struct pf_fuel_map *pffm,
     if (NULL != params->get_zoc
         && NULL == tile_city(ptile)
         && !terrain_has_flag(tile_terrain(ptile), TER_NO_ZOC)
-        && !params->get_zoc(params->owner, ptile, params->map)) {
+        && !pf_zoc(params, ptile)) {
       node->zoc_number = (0 < unit_list_size(ptile->units)
                           ? ZOC_ALLIED : ZOC_NO);
 #ifdef ZERO_VARIABLES_FOR_SEARCHING

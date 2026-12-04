@@ -861,6 +861,13 @@ static unsigned int assess_danger(struct ai_type *ait,
         continue;
       }
 
+      if (has_handicap(pplayer, H_FOG)
+          && !can_player_see_unit(pplayer, punit)) {
+        /* CivMarshmallow real bot: a unit out of sight is no known
+         * danger (a human player sees only the units in sight). */
+        continue;
+      }
+
       /* Defender unspecific vulnerability and potential move time */
       vulnerability = assess_danger_unit(nmap, pcity, pcity_map,
                                          punit, &move_time);

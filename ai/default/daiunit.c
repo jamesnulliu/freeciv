@@ -1426,6 +1426,13 @@ adv_want find_something_to_kill(struct ai_type *ait, struct player *pplayer,
         continue;
       }
 
+      if (has_handicap(pplayer, H_FOG)
+          && map_get_player_city(atile, pplayer) == NULL) {
+        /* CivMarshmallow real bot: a city we have never seen (e.g. founded
+         * in fog after we last looked) is no target. */
+        continue;
+      }
+
       if (pf_map_position(punit_map, atile, &pos)) {
         go_by_boat = FALSE;
         move_time = pos.turn;
@@ -1614,6 +1621,12 @@ adv_want find_something_to_kill(struct ai_type *ait, struct player *pplayer,
 
       if (handicap && !map_is_known(atile, pplayer)) {
         /* Can't see the target. */
+        continue;
+      }
+
+      if (has_handicap(pplayer, H_FOG)
+          && !can_player_see_unit(pplayer, aunit)) {
+        /* CivMarshmallow real bot: a unit out of sight is no target. */
         continue;
       }
 
